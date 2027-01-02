@@ -117,7 +117,12 @@ export async function getAllUserGuildsForUser(
   let guilds;
   try {
     guilds = await getUserGuilds(user.accessToken);
-  } catch {
+  } catch (err) {
+    // This was failing silently into an empty list — which renders as "no
+    // servers found" with no trace of why. Log it so a real cause (expired
+    // token, Discord outage, a too-tight timeout) is visible instead of
+    // looking identical to "the user genuinely manages nothing."
+    console.error("[authz] getUserGuilds failed:", (err as Error).message);
     return [];
   }
 
@@ -176,6 +181,31 @@ function safeCanManage(permissions: string | number | bigint | undefined | null)
 }
 
 /**
+ * Every protected dashboard API route (overview, logs, moderation, roles,
+ * billing, ...) calls authorizeGuild once per request. Without a cache,
+ * clicking between sidebar modules re-fetches `/users/@me/guilds` AND
+ * re-checks bot membership per manageable guild from Discord on every single
+ * click — the exact "Discord REST call inside every dashboard request"
+ * waterfall this is meant to avoid. 20s matches the existing bot-membership
+ * cache's tolerance (see BOT_GUILD_TTL_MS in discord.ts) — short enough that
+ * a permission revoked on Discord takes effect almost immediately, long
+ * enough that normal in-session navigation never re-hits Discord for it.
+ */
+const MANAGEABLE_GUILDS_TTL_MS = 20_000;
+const manageableGuildsCache = new Map<string, { guilds: ManageableGuild[]; at: number }>();
+
+async function getManageableGuildsCached(user: SessionUser): Promise<ManageableGuild[]> {
+  const key = user.discordId;
+  const cached = manageableGuildsCache.get(key);
+  if (cached && Date.now() - cached.at < MANAGEABLE_GUILDS_TTL_MS) {
+    return cached.guilds;
+  }
+  const guilds = await getManageableGuildsForUser(user);
+  manageableGuildsCache.set(key, { guilds, at: Date.now() });
+  return guilds;
+}
+
+/**
  * Authorize the current user for a specific guild. Confirms the user actually
  * has MANAGE_GUILD/ADMIN on Discord — never trusts the frontend.
  */
@@ -186,7 +216,7 @@ export async function authorizeGuild(
   if (!user) return null;
   let guilds: ManageableGuild[];
   try {
-    guilds = await getManageableGuildsForUser(user);
+    guilds = await getManageableGuildsCached(user);
   } catch {
     // A failure fetching guilds (expired OAuth token, Discord API hiccup) must
     // read as "not authorized" so callers redirect to /servers, rather than

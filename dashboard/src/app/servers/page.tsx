@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSession, signOut } from "next-auth/react";
 import {
+  ArrowRight,
   BookOpenText,
   Check,
   ExternalLink,
@@ -24,6 +25,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { BRAND } from "@/lib/brand";
 import { formatNumber, cn } from "@/lib/utils";
+import { prefetch } from "@/lib/swr-lite";
 
 interface Guild {
   id: string;
@@ -75,7 +77,7 @@ export default function ServersPage() {
   const otherGuilds = sorted?.filter((guild) => !guild.manageable) ?? [];
 
   return (
-    <div className="min-h-screen">
+    <div className="relative z-10 min-h-screen">
       <header className="border-b border-border bg-card">
         <div className="container flex h-16 items-center justify-between gap-4">
           <Logo size="sm" />
@@ -215,8 +217,26 @@ export default function ServersPage() {
 }
 
 function ServerCard({ guild, inviteUrl }: { guild: Guild; inviteUrl: string }) {
+  // Fire the same fetch + cache key the Overview page uses, on hover intent —
+  // by the time a real click lands, the data's often already back, so the
+  // next page renders from cache instead of showing its own loading state.
+  const canOpen = guild.manageable && guild.botInstalled;
+  const onHoverIntent = canOpen
+    ? () =>
+        prefetch(
+          `overview:${guild.id}`,
+          (signal) =>
+            fetch(`/api/dashboard/${guild.id}/overview?memberCount=${guild.memberCount}`, { signal }).then((r) => r.json()),
+          45_000
+        )
+    : undefined;
+
   return (
-    <Card hover className={cn("flex h-full flex-col p-5", !guild.manageable && "opacity-65")}>
+    <Card
+      hover
+      onMouseEnter={onHoverIntent}
+      className={cn("cv-auto flex h-full flex-col p-5", !guild.manageable && "opacity-65")}
+    >
       <div className="flex items-center gap-3">
         <GuildIcon id={guild.id} name={guild.name} icon={guild.icon} size={48} />
         <div className="min-w-0 flex-1">
@@ -243,7 +263,7 @@ function ServerCard({ guild, inviteUrl }: { guild: Guild; inviteUrl: string }) {
           </Button>
         ) : guild.botInstalled ? (
           <Button asChild className="w-full">
-            <Link href={`/dashboard/${guild.id}`}>Open workspace</Link>
+            <Link href={`/dashboard/${guild.id}`}>Open workspace <ArrowRight className="size-4" /></Link>
           </Button>
         ) : (
           <Button asChild variant="secondary" className="w-full">

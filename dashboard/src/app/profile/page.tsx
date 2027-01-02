@@ -25,7 +25,7 @@ export default function ProfilePage() {
   const avatar = userAvatarUrl(user.discordId, user.avatar, "0", 128);
 
   return (
-    <div className="min-h-screen">
+    <div className="relative z-10 min-h-screen">
       <header className="border-b border-border bg-card">
         <div className="container flex h-16 items-center justify-between">
           <Logo size="sm" />

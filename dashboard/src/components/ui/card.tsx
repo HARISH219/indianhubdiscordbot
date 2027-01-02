@@ -8,8 +8,14 @@ const Card = React.forwardRef<
   <div
     ref={ref}
     className={cn(
-      "rounded-2xl border border-border backdrop-blur-md",
-      glass ? "bg-card/85" : "bg-secondary/85",
+      // No backdrop-blur here on purpose — this primitive renders in dense,
+      // repeated grids (KPI cards, server cards, module cards). Stacking
+      // backdrop-filter on many of these over the fixed .dot-bg layer is a
+      // real compositor cost (forces blur-behind recompute per card on
+      // scroll/resize). A solid-ish fill reads the same without the cost;
+      // blur stays reserved for sticky topbars/sidebars and floating menus.
+      "rounded-2xl border border-border",
+      glass ? "bg-card/95" : "bg-secondary/95",
       hover && "transition-colors duration-150 hover:border-borderHover",
       className
     )}

@@ -31,6 +31,15 @@ async function discordFetch<T>(
     : token
       ? `Bearer ${token}`
       : undefined;
+  // A hanging Discord API call must not hang the dashboard request behind it
+  // — but the fallback for `/users/@me/guilds` is "show zero servers," not a
+  // harmless cached value, so the timeout here has to be generous enough to
+  // survive Discord's real latency instead of racing it. `with_counts=true`
+  // in particular is documented to run slower than a plain guild list; 3s
+  // was cutting that off early and silently emptying the whole server list
+  // for any account Discord took a bit longer to answer for. 8s is still a
+  // hard ceiling (never "hangs forever"), just not a tripwire on the one
+  // request everything else on this page depends on.
   const res = await fetch(`${DISCORD_API}${path}`, {
     ...rest,
     headers: {
@@ -39,6 +48,7 @@ async function discordFetch<T>(
       ...(rest.headers ?? {}),
     },
     cache: "no-store",
+    signal: rest.signal ?? AbortSignal.timeout(8000),
   });
   if (!res.ok) {
     const body = await res.text().catch(() => "");
@@ -156,4 +166,49 @@ export async function getGuildChannels(guildId: string) {
 /** Roles of a guild (requires bot). */
 export async function getGuildRoles(guildId: string) {
   return discordFetch<any[]>(`/guilds/${guildId}/roles`, { bot: true });
+}
+
+export interface DiscordMember {
+  userId: string;
+  username: string;
+  displayName: string;
+  avatarUrl: string | null;
+}
+
+/**
+ * Resolve a short list of member IDs to username/avatar (requires bot).
+ * One request per ID — Discord has no batch-by-ID member endpoint — but
+ * this only ever runs on the analytics page's top-5 leaderboard, never on
+ * a full roster, so it stays well under rate limits. A member who left the
+ * guild (404) degrades to a plain "Unknown (id)" row instead of failing
+ * the whole leaderboard.
+ */
+export async function getGuildMembers(guildId: string, userIds: string[]): Promise<Map<string, DiscordMember>> {
+  const out = new Map<string, DiscordMember>();
+  if (!env.DISCORD_BOT_TOKEN || userIds.length === 0) return out;
+
+  await Promise.all(
+    userIds.map(async (userId) => {
+      try {
+        const member = await discordFetch<{ user: DiscordUser; nick: string | null }>(
+          `/guilds/${guildId}/members/${userId}`,
+          { bot: true }
+        );
+        const avatarHash = member.user.avatar;
+        out.set(userId, {
+          userId,
+          username: member.user.username,
+          displayName: member.nick ?? member.user.global_name ?? member.user.username,
+          avatarUrl: avatarHash
+            ? `https://cdn.discordapp.com/avatars/${userId}/${avatarHash}.png?size=64`
+            : null,
+        });
+      } catch {
+        // Left the guild or bot lacks access — leave unresolved, caller
+        // renders a plain fallback instead of dropping the row entirely.
+      }
+    })
+  );
+
+  return out;
 }

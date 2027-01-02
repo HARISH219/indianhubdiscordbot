@@ -12,7 +12,7 @@ export default function GlobalError({
   reset: () => void;
 }) {
   return (
-    <main className="grid min-h-screen place-items-center bg-background p-4">
+    <main className="relative z-10 grid min-h-screen place-items-center bg-background p-4">
       <div className="w-full max-w-lg rounded-xl border border-border bg-card p-8 text-center shadow-glass">
         <div className="mx-auto grid size-12 place-items-center rounded-[10px] border border-destructive/25 bg-destructive/10">
           <AlertTriangle className="size-6 text-destructive" />

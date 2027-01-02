@@ -71,14 +71,22 @@
   }
 
   html {
-    overflow-x: hidden;
+    /* clip, not hidden — `overflow-x: hidden` forces overflow-y to act as
+       `auto` on the same box (CSS overflow spec), turning html/body into
+       their own scroll containers. Every `position: sticky` descendant
+       (the dashboard sidebar) then sticks to THAT box instead of the
+       viewport, so it silently breaks the moment a page grows tall enough
+       to actually scroll — exactly what the Active Hours chart did to the
+       Overview page. `clip` suppresses the horizontal scrollbar the same
+       way without creating a scroll container. */
+    overflow-x: clip;
     scroll-behavior: smooth;
     -webkit-text-size-adjust: 100%;
     color-scheme: dark;
   }
 
   body {
-    @apply min-h-screen overflow-x-hidden bg-background font-sans text-foreground antialiased;
+    @apply min-h-screen overflow-x-clip bg-background font-sans text-foreground antialiased;
     background-image: none;
   }
 
@@ -163,18 +171,21 @@
   }
 
   /* Thin emerald scan line tracing the top edge, offset from the body sweep
-     so the two reads as one staggered motion instead of a single flash. */
+     so the two reads as one staggered motion instead of a single flash.
+     transform: translateX only — animating `left` forces layout every frame,
+     translateX is compositor-only. */
   .skeleton::before {
     content: "";
     position: absolute;
     top: 0;
-    left: 0;
+    left: -40%;
     width: 40%;
     height: 1px;
     background: linear-gradient(90deg, transparent, hsl(var(--success) / 0.7), transparent);
     animation: skeleton-scan 1.8s ease-in-out infinite;
     animation-delay: 0.15s;
     z-index: 1;
+    will-change: transform;
   }
 
   .grid-pattern {
@@ -208,6 +219,11 @@
     inset: 0;
     z-index: 0;
     pointer-events: none;
+    /* Static, never-animating layer — promote it once to its own compositor
+       layer and contain its paint/layout scope so scrolling/resizing the
+       page content above it doesn't force this layer to repaint too. */
+    contain: strict;
+    transform: translateZ(0);
     background-color: #050506;
     background-image:
       radial-gradient(ellipse 65% 45% at 50% 0%, rgba(16, 185, 129, 0.07), rgba(16, 185, 129, 0.02) 45%, transparent 75%),
@@ -248,6 +264,15 @@
 }
 
 @layer utilities {
+  /* Lets the browser skip layout/paint for rows and cards scrolled out of
+     view — server grids, log rows, long lists. The intrinsic size is a
+     rough average row height so scrollbar length doesn't jump as rows
+     mount/unmount; it only matters before the real size is known. */
+  .cv-auto {
+    content-visibility: auto;
+    contain-intrinsic-size: 0 180px;
+  }
+
   .no-scrollbar::-webkit-scrollbar {
     display: none;
   }
@@ -274,10 +299,10 @@
 
 @keyframes skeleton-scan {
   from {
-    left: -40%;
+    transform: translateX(0%);
   }
   to {
-    left: 100%;
+    transform: translateX(350%);
   }
 }
 

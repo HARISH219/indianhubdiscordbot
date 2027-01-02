@@ -90,7 +90,7 @@ export default function Page() {
             filtered.map((l) => {
               const { icon, title, sub, by } = describe(l);
               return (
-                <div key={l.id} className="flex items-center gap-3 rounded-xl border border-border bg-white/[0.01] px-3 py-3 transition-colors hover:bg-white/[0.03]">
+                <div key={l.id} className="cv-auto flex items-center gap-3 rounded-xl border border-border bg-white/[0.01] px-3 py-3 transition-colors hover:bg-white/[0.03]">
                   <div className="grid size-9 shrink-0 place-items-center rounded-lg border border-border">{icon}</div>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm text-snow">

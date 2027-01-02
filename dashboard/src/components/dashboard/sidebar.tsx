@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   ArrowLeftRight,
+  ArrowRight,
   BookOpenText,
   ChevronLeft,
   ExternalLink,
@@ -11,12 +12,13 @@ import {
   Lock,
 } from "lucide-react";
 import { Logo } from "@/components/logo";
+import { Button } from "@/components/ui/button";
 import { ModuleIcon } from "./module-icon";
 import { useGuild, useCan } from "./guild-context";
 import { MODULES, SIDEBAR_GROUPS, type DashboardModule } from "@/lib/modules";
-import { planMeets } from "@/lib/plans";
+import { planMeets, PLANS } from "@/lib/plans";
 import { BRAND } from "@/lib/brand";
-import { cn, guildIconUrl, formatNumber } from "@/lib/utils";
+import { cn, guildIconUrl } from "@/lib/utils";
 
 export function Sidebar({
   collapsed,
@@ -83,6 +85,22 @@ export function Sidebar({
         )}
       </Link>
 
+      {/* Bot Status pill — directly below the server switcher, per spec. */}
+      <div
+        className={cn(
+          "mx-3 mb-3 flex items-center gap-2 rounded-[10px] border border-border bg-muted px-2.5 py-2",
+          collapsed && "justify-center px-0"
+        )}
+        title={guild.botOnline ? "Bot online" : "Bot offline"}
+      >
+        <span className={cn("size-1.5 shrink-0 rounded-full", guild.botOnline ? "bg-success" : "bg-destructive")} />
+        {!collapsed && (
+          <span className={cn("text-xs font-semibold", guild.botOnline ? "text-success" : "text-destructive")}>
+            Bot {guild.botOnline ? "online" : "offline"}
+          </span>
+        )}
+      </div>
+
       <nav className="no-scrollbar flex-1 space-y-5 overflow-y-auto px-3 pb-3" aria-label="Dashboard modules">
         {SIDEBAR_GROUPS.map((group) => {
           const items = MODULES.filter((module) => group.categories.includes(module.category) && !module.hidden);
@@ -138,6 +156,25 @@ export function Sidebar({
       </nav>
 
       <div className="border-t border-border p-3">
+        {/* Current Plan widget — sits above Command Reference & Support, per spec. */}
+        {!collapsed ? (
+          <div className="mb-2 rounded-[10px] border border-border bg-muted p-2.5">
+            <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">Current plan</p>
+            <p className="mt-0.5 text-sm font-semibold text-snow">{PLANS[guild.tier].name}</p>
+            <Button asChild size="sm" className="mt-2 w-full">
+              <Link href={`${base}/billing`}>Manage plan <ArrowRight className="size-3.5" /></Link>
+            </Button>
+          </div>
+        ) : (
+          <Link
+            href={`${base}/billing`}
+            title={`Current plan: ${PLANS[guild.tier].name} — Manage plan`}
+            className="mb-2 flex items-center justify-center rounded-[10px] border border-border bg-muted p-2.5 text-muted-foreground hover:text-snow"
+          >
+            <ArrowRight className="size-4" />
+          </Link>
+        )}
+
         <div className={cn("space-y-1", collapsed && "flex flex-col items-center")}>
           <Link
             href={BRAND.commandsUrl}
@@ -162,15 +199,6 @@ export function Sidebar({
             <LifeBuoy className="size-4" /> {!collapsed && <><span className="flex-1">Support</span><ExternalLink className="size-3" /></>}
           </a>
         </div>
-        {!collapsed && (
-          <div className="mt-2 flex items-center justify-between rounded-lg border border-border bg-muted px-2.5 py-2">
-            <span className="flex items-center gap-2 text-[10px] text-muted-foreground">
-              <span className={cn("size-1.5 rounded-full", guild.botOnline ? "bg-success" : "bg-destructive")} />
-              Bot {guild.botOnline ? "online" : "offline"}
-            </span>
-            <span className="text-[10px] tabular-nums text-muted-foreground">{formatNumber(guild.memberCount)} members</span>
-          </div>
-        )}
       </div>
     </aside>
   );

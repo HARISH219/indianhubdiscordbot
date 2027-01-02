@@ -22,7 +22,7 @@ export function DashboardShell({
   return (
     <GuildProvider value={guild}>
       <DirtyStateProvider>
-        <div className="flex min-h-screen">
+        <div className="relative z-10 flex min-h-screen">
           <Sidebar collapsed={collapsed} onToggle={() => setCollapsed((current) => !current)} />
           <MobileNav open={mobileOpen} onClose={() => setMobileOpen(false)} />
           <div className="flex min-w-0 flex-1 flex-col">

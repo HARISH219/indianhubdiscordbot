@@ -59,12 +59,16 @@ export function ensureSchema(): Promise<boolean> {
              yesterday_commands INTEGER,
              hourly_messages TEXT NOT NULL DEFAULT '[]',
              hourly_voice TEXT NOT NULL DEFAULT '[]',
+             hourly_commands TEXT NOT NULL DEFAULT '[]',
              updated_at INTEGER NOT NULL DEFAULT 0,
              PRIMARY KEY (guild_id, date)
            )`,
         ],
         "write"
       )
+      // Same ALTER-and-ignore as the bot side (api/turso.js) — this table
+      // predates hourly_commands on any DB that's already been running.
+      .then(() => db.execute(`ALTER TABLE activity_daily ADD COLUMN hourly_commands TEXT NOT NULL DEFAULT '[]'`).catch(() => {}))
       .then(() => true)
       .catch((err) => {
         console.error("[turso] schema init failed:", (err as Error).message);
@@ -89,11 +93,17 @@ export interface ActivityDailyRow {
   yesterdayCommands: number | null;
   hourlyMessages: number[];
   hourlyVoice: number[];
+  hourlyCommands: number[];
 }
 
 function todayKey(): string {
   return new Date().toISOString().slice(0, 10);
 }
+
+// 5-minute buckets across a UTC day — used to be 24 hourly buckets. Matches
+// BUCKETS_PER_DAY in api/activity-tracker.js on the bot side; both processes
+// read and write the same array length.
+const BUCKETS_PER_DAY = 288;
 
 function emptyActivity(): ActivityDailyRow {
   return {
@@ -102,19 +112,26 @@ function emptyActivity(): ActivityDailyRow {
     commands: 0,
     yesterdayMessages: null,
     yesterdayCommands: null,
-    hourlyMessages: new Array(24).fill(0),
-    hourlyVoice: new Array(24).fill(0),
+    hourlyMessages: new Array(BUCKETS_PER_DAY).fill(0),
+    hourlyVoice: new Array(BUCKETS_PER_DAY).fill(0),
+    hourlyCommands: new Array(BUCKETS_PER_DAY).fill(0),
   };
 }
 
 function safeHourlyArray(raw: unknown): number[] {
   try {
     const parsed = JSON.parse(String(raw ?? "[]"));
-    if (Array.isArray(parsed) && parsed.length === 24) return parsed.map(Number);
+    // Accept either shape during the rollover: a row written before this
+    // bucket-size change still has 24 hourly entries until the bot's next
+    // UTC-midnight rollover rewrites it at 288. Reject anything else instead
+    // of silently indexing past the array.
+    if (Array.isArray(parsed) && (parsed.length === BUCKETS_PER_DAY || parsed.length === 24)) {
+      return parsed.map(Number);
+    }
   } catch {
     // fall through to the zeroed default below
   }
-  return new Array(24).fill(0);
+  return new Array(BUCKETS_PER_DAY).fill(0);
 }
 
 export async function getGuildStats(guildId: string): Promise<GuildStatsRow | null> {
@@ -152,7 +169,7 @@ export async function getActivityToday(guildId: string): Promise<ActivityDailyRo
   if (!db) return emptyActivity();
   await ensureSchema();
   const res = await db.execute({
-    sql: `SELECT date, messages, commands, yesterday_messages, yesterday_commands, hourly_messages, hourly_voice
+    sql: `SELECT date, messages, commands, yesterday_messages, yesterday_commands, hourly_messages, hourly_voice, hourly_commands
           FROM activity_daily WHERE guild_id = ? AND date = ?`,
     args: [guildId, todayKey()],
   });
@@ -166,5 +183,51 @@ export async function getActivityToday(guildId: string): Promise<ActivityDailyRo
     yesterdayCommands: row.yesterday_commands === null ? null : Number(row.yesterday_commands),
     hourlyMessages: safeHourlyArray(row.hourly_messages),
     hourlyVoice: safeHourlyArray(row.hourly_voice),
+    hourlyCommands: safeHourlyArray(row.hourly_commands),
   };
+}
+
+export interface TopMemberRow {
+  userId: string;
+  messageCount: number;
+  vcSeconds: number;
+}
+
+/**
+ * Top N members by all-time message_count for this guild, straight out of
+ * the same `user_activity` table leaderboard/db.js (bot side) writes to —
+ * no bot-API/TLS dependency, same cross-process handoff as guild_stats.
+ * Table may not exist yet on a brand-new Turso DB the leaderboard tracker
+ * hasn't touched; CREATE TABLE IF NOT EXISTS below covers that case so this
+ * never throws on a guild with no recorded activity.
+ */
+export async function getTopMembers(guildId: string, limit = 5): Promise<TopMemberRow[]> {
+  const db = getClient();
+  if (!db) return [];
+  try {
+    await db.execute(`
+      CREATE TABLE IF NOT EXISTS user_activity (
+        guild_id        TEXT    NOT NULL,
+        user_id         TEXT    NOT NULL,
+        message_count   INTEGER NOT NULL DEFAULT 0,
+        vc_seconds      INTEGER NOT NULL DEFAULT 0,
+        last_message_at TEXT,
+        last_vc_join_at TEXT,
+        PRIMARY KEY (guild_id, user_id)
+      )
+    `);
+    const res = await db.execute({
+      sql: `SELECT user_id, message_count, vc_seconds FROM user_activity
+            WHERE guild_id = ? ORDER BY message_count DESC LIMIT ?`,
+      args: [guildId, limit],
+    });
+    return res.rows.map((r) => ({
+      userId: String(r.user_id),
+      messageCount: Number(r.message_count),
+      vcSeconds: Number(r.vc_seconds),
+    }));
+  } catch (err) {
+    console.error("[turso] getTopMembers failed:", (err as Error).message);
+    return [];
+  }
 }

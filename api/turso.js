@@ -64,12 +64,19 @@ function ensureSchema() {
              yesterday_commands INTEGER,
              hourly_messages TEXT NOT NULL DEFAULT '[]',
              hourly_voice TEXT NOT NULL DEFAULT '[]',
+             hourly_commands TEXT NOT NULL DEFAULT '[]',
              updated_at INTEGER NOT NULL DEFAULT 0,
              PRIMARY KEY (guild_id, date)
            )`,
         ],
         'write'
       )
+      // CREATE TABLE IF NOT EXISTS only helps on a fresh database — this
+      // table has been live since before hourly_commands existed, so the
+      // column needs an explicit ALTER on whatever Turso DB is already
+      // running. SQLite has no "ADD COLUMN IF NOT EXISTS"; the duplicate-
+      // column error on a DB that already has it is expected and ignored.
+      .then(() => db.execute(`ALTER TABLE activity_daily ADD COLUMN hourly_commands TEXT NOT NULL DEFAULT '[]'`).catch(() => {}))
       .then(() => {
         console.log('[turso] schema ready (guild_stats, activity_daily).');
         return true;
@@ -87,6 +94,12 @@ async function upsertGuildStats(guildId, memberCount, onlineCount) {
   const db = getClient();
   if (!db) return false;
   await ensureSchema();
+  // libSQL's bind layer throws "Unsupported type of value" on undefined/NaN —
+  // guild.memberCount reads undefined on a guild shell that hasn't finished
+  // hydrating yet (reconnect window, GUILD_CREATE race). Guard at the bind
+  // boundary so a transient cache gap never takes the flush timer down.
+  const mCount = Number.isFinite(memberCount) ? memberCount : 0;
+  const oCount = Number.isFinite(onlineCount) ? onlineCount : 0;
   try {
     await db.execute({
       sql: `INSERT INTO guild_stats (guild_id, member_count, online_count, updated_at)
@@ -95,7 +108,7 @@ async function upsertGuildStats(guildId, memberCount, onlineCount) {
               member_count = excluded.member_count,
               online_count = excluded.online_count,
               updated_at = excluded.updated_at`,
-      args: [guildId, memberCount, onlineCount, Date.now()],
+      args: [guildId, mCount, oCount, Date.now()],
     });
     return true;
   } catch (err) {
@@ -111,8 +124,8 @@ async function upsertActivityDaily(guildId, rec) {
   try {
     await db.execute({
       sql: `INSERT INTO activity_daily
-              (guild_id, date, messages, commands, yesterday_messages, yesterday_commands, hourly_messages, hourly_voice, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+              (guild_id, date, messages, commands, yesterday_messages, yesterday_commands, hourly_messages, hourly_voice, hourly_commands, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(guild_id, date) DO UPDATE SET
               messages = excluded.messages,
               commands = excluded.commands,
@@ -120,6 +133,7 @@ async function upsertActivityDaily(guildId, rec) {
               yesterday_commands = excluded.yesterday_commands,
               hourly_messages = excluded.hourly_messages,
               hourly_voice = excluded.hourly_voice,
+              hourly_commands = excluded.hourly_commands,
               updated_at = excluded.updated_at`,
       args: [
         guildId,
@@ -130,6 +144,7 @@ async function upsertActivityDaily(guildId, rec) {
         rec.yesterdayCommands,
         JSON.stringify(rec.hourlyMessages),
         JSON.stringify(rec.hourlyVoice),
+        JSON.stringify(rec.hourlyCommands || []),
         Date.now(),
       ],
     });

@@ -82,7 +82,7 @@ export interface OverviewData {
   /** Percent change vs. yesterday. Null until the tracker has seen a day roll over. */
   messagesTrendPct: number | null;
   commandsTrendPct: number | null;
-  hourly: { hour: string; messages: number; voice: number }[];
+  hourly: { hour: string; messages: number; voice: number; commands: number }[];
   isAdmin: boolean;
 }
 

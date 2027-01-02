@@ -26,16 +26,15 @@ export interface ActivityEvent {
   ago: string;
 }
 
-export interface TopChannel { id: string; name: string; messages: number }
-export interface TopMember { id: string; name: string; messages: number }
-
 export interface HourlyDataPoint {
   hour: string;       // "00:00", "01:00", etc.
   messages: number;
   voice: number;
+  commands: number;
 }
 
-/** Generate 24 hours of plausible server activity. */
+/** Generate a day of plausible server activity in 5-minute buckets (288/day) —
+ * matches BUCKETS_PER_DAY in api/activity-tracker.js on the bot side. */
 export function buildHourlyData(): HourlyDataPoint[] {
   // Message shape: low overnight, morning ramp, afternoon plateau, evening peak, late dropoff.
   const msgShape = [
@@ -48,11 +47,30 @@ export function buildHourlyData(): HourlyDataPoint[] {
     145, 135, 120, 160, 190, 230, 270, 300, 312, 285, 180, 60,
   ];
 
-  return Array.from({ length: 24 }, (_, i) => ({
-    hour: `${String(i).padStart(2, "0")}:00`,
-    messages: msgShape[i],
-    voice: vcShape[i],
-  }));
+  const BUCKETS_PER_DAY = 288;
+  return Array.from({ length: BUCKETS_PER_DAY }, (_, i) => {
+    const minutes = i * 5;
+    const hh = String(Math.floor(minutes / 60)).padStart(2, "0");
+    const mm = String(minutes % 60).padStart(2, "0");
+
+    // The 24-value shapes above were hourly totals. Linearly interpolate
+    // between this hour and the next so the 12 buckets inside an hour read
+    // as a smooth ramp instead of 24 flat plateaus, then divide by 12 so
+    // the buckets inside an hour sum back to roughly the original figure —
+    // demo data, just needs to look plausible, not be exact.
+    const hour = Math.floor(minutes / 60);
+    const fracIntoHour = (minutes % 60) / 60;
+    const nextHour = (hour + 1) % 24;
+    const msgVal = msgShape[hour] + (msgShape[nextHour] - msgShape[hour]) * fracIntoHour;
+    const vcVal = vcShape[hour] + (vcShape[nextHour] - vcShape[hour]) * fracIntoHour;
+
+    return {
+      hour: `${hh}:${mm}`,
+      messages: Math.max(0, Math.round(msgVal / 12)),
+      voice: Math.max(0, Math.round(vcVal / 12)),
+      commands: Math.max(0, Math.round((msgVal / 12) * 0.04)),
+    };
+  });
 }
 
 /** Live KPI input — the subset of OverviewData the cards need. Kept decoupled
@@ -100,22 +118,6 @@ export const RECENT_ACTIVITY: ActivityEvent[] = [
   { id: "5", type: "leave", title: "left the server", meta: "Was a member for 3 months", user: "nexirpathad", ago: "3h ago" },
   { id: "6", type: "role", title: "was given VIP", meta: "by @Admin", user: "frostbyte", ago: "4h ago" },
   { id: "7", type: "kick", title: "was kicked", meta: "Reason: Rule 3", user: "trolluser", ago: "5h ago" },
-];
-
-export const TOP_CHANNELS: TopChannel[] = [
-  { id: "1", name: "main-chat", messages: 77159 },
-  { id: "2", name: "general-vc", messages: 8665 },
-  { id: "3", name: "owo", messages: 3612 },
-  { id: "4", name: "commands", messages: 2761 },
-  { id: "5", name: "music-vc", messages: 2393 },
-];
-
-export const TOP_MEMBERS: TopMember[] = [
-  { id: "1", name: "baunimon", messages: 18976 },
-  { id: "2", name: "dransbeyan", messages: 8828 },
-  { id: "3", name: "nekci_44", messages: 8053 },
-  { id: "4", name: "spnibobayan", messages: 4626 },
-  { id: "5", name: "nexirpathad", messages: 4541 },
 ];
 
 export function fmt(n: number): string {

@@ -19,7 +19,11 @@ const turso = require('./turso');
 
 const STATS_FILE = path.join(__dirname, '..', 'data', 'activity-stats.json');
 const FLUSH_INTERVAL_MS = 10_000;
-const HOURS = 24;
+// 5-minute buckets across a UTC day — 288 of them. Used to be 24 hourly
+// buckets; kept the same field names (hourlyMessages etc.) since those are
+// also the Turso/dashboard contract, just with a finer bucket now.
+const MINUTES_PER_BUCKET = 5;
+const BUCKETS_PER_DAY = (24 * 60) / MINUTES_PER_BUCKET;
 
 let stats = {}; // guildId -> record
 let dirty = false;
@@ -29,7 +33,13 @@ function todayKey() {
 }
 
 function emptyHourly() {
-  return new Array(HOURS).fill(0);
+  return new Array(BUCKETS_PER_DAY).fill(0);
+}
+
+/** Which 5-minute bucket (0-287) "now" falls into, UTC. */
+function currentBucketIndex() {
+  const d = new Date();
+  return Math.floor((d.getUTCHours() * 60 + d.getUTCMinutes()) / MINUTES_PER_BUCKET);
 }
 
 function load() {
@@ -75,7 +85,20 @@ function pushGuildStats(client) {
 function record(guildId) {
   const date = todayKey();
   const existing = stats[guildId];
-  if (existing && existing.date === date) return existing;
+  if (existing && existing.date === date) {
+    // Backfill a field added after this record was first written today —
+    // an in-memory/disk record from before a deploy won't have it yet.
+    if (!existing.hourlyCommands) existing.hourlyCommands = emptyHourly();
+    // One-time shape migration: a record already in memory/on disk from
+    // before this deploy has 24 hourly buckets, not 288 five-minute ones.
+    // There's no way to recover finer-grained history that was never
+    // captured, so reset just the bucket arrays to the new shape — the
+    // running daily totals (messages/commands) are untouched.
+    if (existing.hourlyMessages.length !== BUCKETS_PER_DAY) existing.hourlyMessages = emptyHourly();
+    if (existing.hourlyVoice.length !== BUCKETS_PER_DAY) existing.hourlyVoice = emptyHourly();
+    if (existing.hourlyCommands.length !== BUCKETS_PER_DAY) existing.hourlyCommands = emptyHourly();
+    return existing;
+  }
 
   stats[guildId] = {
     date,
@@ -86,6 +109,7 @@ function record(guildId) {
     yesterdayCommands: existing ? existing.commands : null,
     hourlyMessages: emptyHourly(),
     hourlyVoice: emptyHourly(),
+    hourlyCommands: emptyHourly(),
   };
   dirty = true;
   return stats[guildId];
@@ -95,7 +119,7 @@ function recordMessage(guildId) {
   if (!guildId) return;
   const rec = record(guildId);
   rec.messages += 1;
-  rec.hourlyMessages[new Date().getUTCHours()] += 1;
+  rec.hourlyMessages[currentBucketIndex()] += 1;
   dirty = true;
 }
 
@@ -103,13 +127,14 @@ function recordCommand(guildId) {
   if (!guildId) return;
   const rec = record(guildId);
   rec.commands += 1;
+  rec.hourlyCommands[currentBucketIndex()] += 1;
   dirty = true;
 }
 
 function recordVoiceJoin(guildId) {
   if (!guildId) return;
   const rec = record(guildId);
-  rec.hourlyVoice[new Date().getUTCHours()] += 1;
+  rec.hourlyVoice[currentBucketIndex()] += 1;
   dirty = true;
 }
 
@@ -129,6 +154,7 @@ function getStats(guildId) {
     commandsTrendPct: pctChange(rec.commands, rec.yesterdayCommands),
     hourlyMessages: rec.hourlyMessages.slice(),
     hourlyVoice: rec.hourlyVoice.slice(),
+    hourlyCommands: rec.hourlyCommands.slice(),
   };
 }
 

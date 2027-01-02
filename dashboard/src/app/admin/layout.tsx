@@ -11,7 +11,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   if (!user.isAdmin) redirect("/servers");
 
   return (
-    <div className="min-h-screen">
+    <div className="relative z-10 min-h-screen">
       <header className="border-b border-border bg-secondary/90 backdrop-blur-md">
         <div className="container flex h-16 items-center justify-between">
           <div className="flex items-center gap-3">

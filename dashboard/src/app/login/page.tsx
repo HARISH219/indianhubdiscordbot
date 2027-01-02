@@ -55,7 +55,7 @@ export default function LoginPage() {
   };
 
   return (
-    <main className="grid min-h-screen lg:grid-cols-[1.05fr_0.95fr]">
+    <main className="relative z-10 grid min-h-screen lg:grid-cols-[1.05fr_0.95fr]">
       <section className="hidden border-r border-border bg-card p-10 lg:flex lg:flex-col lg:justify-between xl:p-14">
         <Logo />
 

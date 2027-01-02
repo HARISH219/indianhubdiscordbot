@@ -143,11 +143,18 @@ function createRouter(client) {
     // started; resets at UTC midnight. No guild cache needed here, so this
     // still returns data even if the bot can't see the guild right now.
     const activity = getStats(req.params.guildId);
-    const hourly = Array.from({ length: 24 }, (_, i) => ({
-      hour: `${String(i).padStart(2, '0')}:00`,
-      messages: activity.hourlyMessages[i],
-      voice: activity.hourlyVoice[i],
-    }));
+    // 5-minute buckets (288/day) — bucket i covers minute i*5 of the UTC day.
+    const hourly = activity.hourlyMessages.map((_, i) => {
+      const minutes = i * 5;
+      const hh = String(Math.floor(minutes / 60)).padStart(2, '0');
+      const mm = String(minutes % 60).padStart(2, '0');
+      return {
+        hour: `${hh}:${mm}`,
+        messages: activity.hourlyMessages[i],
+        voice: activity.hourlyVoice[i],
+        commands: activity.hourlyCommands[i],
+      };
+    });
 
     res.json({
       botOnline: req.botOnline,
