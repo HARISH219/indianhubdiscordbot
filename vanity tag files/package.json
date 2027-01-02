@@ -1,0 +1,29 @@
+{
+  "name": "tagrole-bot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "TagRole — automatically give (and remove) a role when members wear your Discord server's official Server Tag.",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "deploy": "node src/deploy.js",
+    "check": "node scripts/check.js",
+    "test": "node scripts/check.js && node --test test/tagrole.test.js test/service.test.js"
+  },
+  "keywords": [
+    "discord",
+    "discord-bot",
+    "server-tag",
+    "guild-tag",
+    "auto-role"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=18.17"
+  },
+  "dependencies": {
+    "discord.js": "^14.28.1",
+    "dotenv": "^16.4.5"
+  }
+}

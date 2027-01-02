@@ -1,0 +1,9 @@
+.env
+node_modules/
+history.json
+vcmutes.json
+data/
+*.txt
+*.log
+*.tmp
+start.zip

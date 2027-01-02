@@ -1,0 +1,293 @@
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap");
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* Architectural matte-black system: obsidian canvas, charcoal surfaces,
+       minimal emerald accent. Every value below is the exact hex from the
+       design-system spec, converted to HSL for Tailwind's hsl(var(...)/alpha). */
+    --navy: 240 9% 2%;            /* #050506 obsidian canvas */
+    --arctic: 210 40% 98%;        /* #F8FAFC — kept as an alias for primary text */
+    --ice: 160 84% 39%;           /* #10B981 — kept as an alias for emerald */
+    --snow: 210 40% 98%;          /* #F8FAFC primary text */
+    --frost: 215 20% 65%;         /* #94A3B8 secondary text */
+    --dark-blue: 220 16% 4%;      /* #08090B sidebar / topbar */
+    --muted-blue: 215 16% 47%;    /* #64748B */
+    --slate-violet: 160 84% 39%;  /* unused now; kept as emerald alias for old refs */
+
+    --radius: 0.5rem;
+
+    --background: 240 9% 2%;            /* #050506 */
+    --foreground: 210 40% 98%;          /* #F8FAFC */
+
+    --card: 220 12% 5%;                 /* #0B0C0E elevated charcoal */
+    --card-foreground: 210 40% 98%;
+
+    --popover: 220 12% 5%;              /* #0B0C0E */
+    --popover-foreground: 210 40% 98%;
+
+    --primary: 210 40% 98%;             /* #F8FAFC — solid CTA fill */
+    --primary-foreground: 240 9% 2%;    /* #050506 — dark text on that fill */
+
+    --secondary: 220 16% 4%;            /* #08090B sidebar / topbar */
+    --secondary-foreground: 214 32% 91%; /* #E2E8F0 — secondary/outline CTA text */
+
+    --muted: 220 15% 8%;                 /* #111317 elevated input / hover surface */
+    --muted-foreground: 215 16% 47%;     /* #64748B muted / meta text */
+
+    --accent: 160 84% 39%;              /* #10B981 emerald — the ONLY accent color */
+    --accent-foreground: 210 40% 98%;
+
+    --destructive: 350 89% 60%;         /* #F43F5E rose */
+    --destructive-foreground: 210 40% 98%;
+
+    --success: 160 84% 39%;             /* #10B981 */
+    --success-foreground: 210 40% 98%;
+
+    --warning: 38 92% 50%;              /* #F59E0B amber */
+    --warning-foreground: 240 9% 2%;
+
+    --border: 210 12% 13%;              /* #1E2226 hairline */
+    --border-hover: 210 8% 20%;         /* #2C3238 hairline, hover state */
+    --input: 210 12% 13%;               /* #1E2226 */
+    --ring: 160 84% 39%;                /* #10B981 — focus ring is emerald, not primary */
+
+    --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system,
+      "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif,
+      "Apple Color Emoji", "Segoe UI Emoji";
+    --font-display: var(--font-sans);
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  :focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+  }
+
+  html {
+    overflow-x: hidden;
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+    color-scheme: dark;
+  }
+
+  body {
+    @apply min-h-screen overflow-x-hidden bg-background font-sans text-foreground antialiased;
+    background-image: none;
+  }
+
+  ::selection {
+    color: hsl(var(--primary-foreground));
+    background: hsl(var(--primary) / 0.85);
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: hsl(var(--background));
+  }
+
+  ::-webkit-scrollbar-thumb {
+    border: 2px solid hsl(var(--background));
+    border-radius: 8px;
+    background: hsl(var(--border));
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: hsl(var(--muted-blue));
+  }
+}
+
+@layer components {
+  .glass {
+    @apply border border-border bg-card;
+  }
+
+  .glass-strong {
+    @apply border border-border bg-secondary;
+  }
+
+  .glass-hover {
+    @apply transition-colors duration-150 hover:border-primary/30 hover:bg-secondary;
+  }
+
+  .frost-border {
+    @apply border border-border;
+  }
+
+  .glass-pill {
+    @apply border border-border bg-card;
+  }
+
+  .glow-btn {
+    box-shadow: 0 0 16px hsl(239 84% 67% / 0.25), 0 1px 0 rgba(255, 255, 255, 0.06) inset;
+  }
+
+  .glow-btn:hover {
+    box-shadow: 0 0 24px hsl(239 84% 67% / 0.35), 0 1px 0 rgba(255, 255, 255, 0.08) inset;
+  }
+
+  .text-gradient,
+  .text-gradient-arctic {
+    color: hsl(var(--primary));
+    background: none;
+    -webkit-text-fill-color: currentColor;
+  }
+
+  .skeleton {
+    @apply relative overflow-hidden rounded-md bg-muted;
+  }
+
+  /* Diagonal shimmer sweep across the card body. */
+  .skeleton::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%) skewX(-12deg);
+    background-image: linear-gradient(
+      90deg,
+      transparent,
+      hsl(var(--foreground) / 0.05),
+      transparent
+    );
+    animation: skeleton-sweep 1.8s ease-in-out infinite;
+  }
+
+  /* Thin emerald scan line tracing the top edge, offset from the body sweep
+     so the two reads as one staggered motion instead of a single flash. */
+  .skeleton::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 40%;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, hsl(var(--success) / 0.7), transparent);
+    animation: skeleton-scan 1.8s ease-in-out infinite;
+    animation-delay: 0.15s;
+    z-index: 1;
+  }
+
+  .grid-pattern {
+    background-image:
+      linear-gradient(hsl(var(--border) / 0.2) 1px, transparent 1px),
+      linear-gradient(90deg, hsl(var(--border) / 0.2) 1px, transparent 1px);
+    background-size: 48px 48px;
+  }
+
+  /* ---- Marketing hero system: full-viewport wrapper + global dot field ---- */
+
+  /* Full-viewport container for the hero block (header sits above it).
+     No background-color here on purpose — a solid fill would paint over
+     the fixed .dot-bg mounted in the marketing layout and hide it. */
+  .hero-wrapper {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    position: relative;
+    overflow: hidden;
+  }
+
+  /* Dotted background with exact gap + a faint emerald glow at the top.
+     position: fixed so one mount (in the root layout) covers every route —
+     marketing pages and every server's dashboard alike — regardless of
+     scroll or where it's nested. The mask is relative to the viewport, not
+     the page, so it reads the same no matter how far down you've scrolled. */
+  .dot-bg {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background-color: #050506;
+    background-image:
+      radial-gradient(ellipse 65% 45% at 50% 0%, rgba(16, 185, 129, 0.07), rgba(16, 185, 129, 0.02) 45%, transparent 75%),
+      radial-gradient(rgba(255, 255, 255, 0.12) 1px, transparent 1px);
+    background-size: 100% 100%, 28px 28px; /* exact dot gap */
+    -webkit-mask-image: radial-gradient(ellipse 90% 80% at 50% 25%, #000 35%, transparent 100%);
+    mask-image: radial-gradient(ellipse 90% 80% at 50% 25%, #000 35%, transparent 100%);
+  }
+
+  /* Centered hero stack. */
+  .hero-center {
+    position: relative;
+    z-index: 1;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 40px 24px;
+  }
+
+  .hero-badge { margin-bottom: 20px; }
+  .hero-title { margin-bottom: 16px; }
+  .hero-subtitle { margin-bottom: 32px; max-width: 540px; }
+  .hero-actions { display: flex; gap: 12px; margin-bottom: 24px; flex-wrap: wrap; justify-content: center; }
+
+  /* Bottom metric bar. */
+  .metric-bar {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    min-height: 88px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(5, 5, 7, 0.7);
+  }
+}
+
+@layer utilities {
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .btn-shine::after,
+  .animate-badge-glow,
+  .animate-orbit,
+  .animate-float,
+  .animate-pulse-glow {
+    animation: none !important;
+  }
+}
+
+@keyframes skeleton-sweep {
+  to {
+    transform: translateX(100%) skewX(-12deg);
+  }
+}
+
+@keyframes skeleton-scan {
+  from {
+    left: -40%;
+  }
+  to {
+    left: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
